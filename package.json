@@ -1,6 +1,6 @@
 {
   "name": "magpie-xingchi",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "星驰API（xingchiapi.com / api.xingchiapi.com）的 Magpie / Agent2API 供应商插件：浏览器/网页令牌/API Key 登录、多分组原生协议路由、每日自动签到、转盘抽奖与开盲盒。",
   "type": "module",
   "main": "./index.mjs",

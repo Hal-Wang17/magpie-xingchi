@@ -22,6 +22,7 @@ export const PANEL_SITE = "https://xingchiapi.com"
 export const API_SITE = "https://api.xingchiapi.com"
 const ICON = `data:image/svg+xml;base64,${readFileSync(new URL("./assets/logo.svg", import.meta.url)).toString("base64")}`
 const apiKey = auth => auth?.key ?? auth?.access ?? ""
+const panelTokenOf = auth => auth?.panelToken ?? auth?.metadata?.panelToken ?? ""
 
 export const XingchiPlugin = async (input = {}, options = {}) => {
   const fetchImpl = options.fetch ?? input.fetch ?? globalThis.fetch
@@ -102,7 +103,13 @@ export const XingchiPlugin = async (input = {}, options = {}) => {
         expires: session.expires_at,
         panelToken: session.access_token,
         accountId: profile.email,
-        metadata: { userId: profile.id, primaryGroup, ...available },
+        metadata: {
+          userId: profile.id,
+          primaryGroup,
+          ...available,
+          // Mirror panelToken in metadata so Magpie preserves it even if refresh_token was omitted!
+          ...(session.access_token ? { panelToken: session.access_token } : {}),
+        },
       }
     })
     signingIn.set(profile.id, work)
@@ -150,14 +157,14 @@ export const XingchiPlugin = async (input = {}, options = {}) => {
     const key = apiKey(auth)
     if (!key) return {}
     let route = await loadRoutes(auth)
-    if (auth.panelToken && (refreshCatalog || !route?.groupKeys)) {
+    if (panelTokenOf(auth) && (refreshCatalog || !route?.groupKeys)) {
       try {
         const discovered = await withSession(auth, token => groupRoutes(token, "", false, signal), signal)
         route = { ...route, ...discovered }
       } catch {}
     }
     let balances
-    if (auth.panelToken && route?.groups?.length) {
+    if (panelTokenOf(auth) && route?.groups?.length) {
       try { balances = await withSession(auth, token => api.profile(token, signal), signal) } catch {}
     }
     const groups = route?.groups?.filter(group => route.groupKeys?.[group.id]) ?? []
@@ -303,7 +310,7 @@ export const XingchiPlugin = async (input = {}, options = {}) => {
     if (!auth) return { error: "账号未登录", windows: [] }
     const signal = context?.signal
 
-    if (!auth.panelToken) {
+    if (!panelTokenOf(auth)) {
       const key = apiKey(auth)
       if (!key) return { error: "账号缺少 API Key", windows: [] }
       try {
@@ -408,7 +415,7 @@ export const XingchiPlugin = async (input = {}, options = {}) => {
 
   async function checkin(getAuth, _provider, context) {
     const auth = latest(await getAuth())
-    if (!auth?.panelToken) {
+    if (!panelTokenOf(auth)) {
       return { outcome: "ineligible", message: "请使用浏览器网页登录或网页令牌登录后启用自动签到、转盘抽奖与开盲盒" }
     }
     const scope = scopeOf(auth)
@@ -438,7 +445,7 @@ export const XingchiPlugin = async (input = {}, options = {}) => {
 
   async function action(getAuth, _provider, { id, signal } = {}) {
     const auth = latest(await getAuth())
-    if (!auth?.panelToken) throw new Error("请先使用浏览器网页登录或网页令牌登录")
+    if (!panelTokenOf(auth)) throw new Error("请先使用浏览器网页登录或网页令牌登录")
     if (id !== "run-rewards") throw new Error(`未知操作：${id}`)
     return withSession(auth, async token => {
       const res = await runAllRewards({

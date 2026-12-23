@@ -168,7 +168,8 @@ export function webSessions({ provider, client, renew, login }) {
 
   async function withSession(auth, run, signal) {
     const current = latest(auth)
-    try { return await run(current.panelToken) }
+    const tokenValue = current.panelToken || current.metadata?.panelToken || ""
+    try { return await run(tokenValue) }
     catch (error) {
       if (error?.status !== 401) throw error
       const patch = await renewSession(current, signal)
